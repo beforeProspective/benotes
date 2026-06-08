@@ -1,34 +1,61 @@
 <template>
     <div class="min-h-full relative collection">
-        <div class="sm:ml-4 -ml-2 px-2">
-            <transition name="collection-fade">
-                <Draggable
-                    v-if="!isLoading"
-                    v-model="posts"
-                    tag="ol"
-                    :disabled="isUpdating"
-                    :delay="180"
-                    :delay-on-touch-only="true"
-                    v-bind="{ animation: 200 }"
-                    class="pt-4 pb-16"
-                    @start="drag = true"
-                    @end="dragged">
-                    <transition-group name="grid-fade">
-                        <Post
-                            v-for="post in posts"
-                            :key="post.id"
-                            :class="drag ? '' : 'item-transition'"
-                            :post="post"
-                            :permission="permission" />
-                    </transition-group>
-                </Draggable>
-                <ul v-else>
-                    <Post v-for="post in posts" :key="post.id" :post="post" />
-                </ul>
-            </transition>
+        <!-- Password gate for protected shares -->
+        <div v-if="needsPassword" class="flex items-center justify-center min-h-screen">
+            <div class="w-full max-w-sm px-8">
+                <h2 class="text-2xl font-bold mb-6 text-center">Password Required</h2>
+                <form @submit.prevent="submitPassword">
+                    <input
+                        v-model="sharePassword"
+                        type="password"
+                        autofocus
+                        placeholder="Enter access password"
+                        class="input w-full mb-3" />
+                    <p v-if="passwordError" class="text-red-400 text-sm mb-3">
+                        {{ passwordError }}
+                    </p>
+                    <button
+                        type="submit"
+                        class="button w-full bg-orange-600 border-orange-600 text-white"
+                        :disabled="!sharePassword || verifyingPassword">
+                        {{ verifyingPassword ? 'Verifying…' : 'Unlock' }}
+                    </button>
+                </form>
+            </div>
         </div>
-        <CollectionMenu v-if="collectionMenu.isVisible" />
-        <PostLoader :collection-id="collectionId" />
+
+        <!-- Normal collection content -->
+        <template v-else>
+            <div class="sm:ml-4 -ml-2 px-2">
+                <transition name="collection-fade">
+                    <Draggable
+                        v-if="!isLoading"
+                        v-model="posts"
+                        tag="ol"
+                        :disabled="isUpdating"
+                        :delay="180"
+                        :delay-on-touch-only="true"
+                        v-bind="{ animation: 200 }"
+                        class="pt-4 pb-16"
+                        @start="drag = true"
+                        @end="dragged">
+                        <transition-group name="grid-fade">
+                            <Post
+                                v-for="post in posts"
+                                :key="post.id"
+                                :class="drag ? '' : 'item-transition'"
+                                :post="post"
+                                :permission="activePermission" />
+                        </transition-group>
+                    </Draggable>
+                    <ul v-else>
+                        <Post v-for="post in posts" :key="post.id" :post="post" />
+                    </ul>
+                </transition>
+            </div>
+            <CollectionMenu v-if="collectionMenu.isVisible" />
+            <PostLoader :collection-id="activeCollectionId" />
+        </template>
     </div>
 </template>
 <script>
@@ -53,9 +80,24 @@ export default {
     data() {
         return {
             drag: false,
+            sharePassword: '',
+            passwordError: '',
+            verifyingPassword: false,
+            resolvedCollectionId: this.collectionId,
+            resolvedPermission: this.permission,
         }
     },
     computed: {
+        needsPassword() {
+            const sa = this.$store.state.auth.staticAuth
+            return sa && sa.password_required === true
+        },
+        activeCollectionId() {
+            return this.resolvedCollectionId || this.collectionId
+        },
+        activePermission() {
+            return this.resolvedPermission != null ? this.resolvedPermission : this.permission
+        },
         posts: {
             get() {
                 return this.$store.state.post.posts
@@ -115,6 +157,9 @@ export default {
     created() {
         this.init()
 
+        // Skip appbar/collection setup when waiting for password
+        if (this.needsPassword) return
+
         this.$store.dispatch('appbar/setAppbar', {
             hint: 'Ctrl + Alt + N',
             button: {
@@ -159,8 +204,53 @@ export default {
         }
     },
     methods: {
+        submitPassword() {
+            if (!this.sharePassword) return
+            this.verifyingPassword = true
+            this.passwordError = ''
+
+            const token = this.$route.query.token
+            this.$store
+                .dispatch('auth/verifySharePassword', {
+                    token,
+                    password: this.sharePassword,
+                })
+                .then((share) => {
+                    // Password verified, staticAuth updated — re-init collection
+                    this.resolvedCollectionId = share.collection_id
+                    this.resolvedPermission = share.permission || 4
+                    this.$store.dispatch('auth/setPermission', this.resolvedPermission)
+                    this.init()
+                    // Set up appbar now that we have access
+                    this.$store.dispatch('appbar/setAppbar', {
+                        hint: 'Ctrl + Alt + N',
+                    })
+                    if (this.resolvedCollectionId) {
+                        this.$store
+                            .dispatch('collection/getCurrentCollection', this.resolvedCollectionId)
+                            .then(() => {
+                                this.$store.commit('appbar/setTitle', this.currentCollection.name, {
+                                    root: true,
+                                })
+                            })
+                    }
+                })
+                .catch((error) => {
+                    if (error.response && error.response.status === 403) {
+                        this.passwordError = 'Incorrect password.'
+                    } else {
+                        this.passwordError = 'Verification failed. Please try again.'
+                    }
+                })
+                .finally(() => {
+                    this.verifyingPassword = false
+                })
+        },
         init() {
-            this.$store.dispatch('post/fetchPosts', { collectionId: this.collectionId })
+            if (this.needsPassword) return
+            const id = this.activeCollectionId
+            if (id == null) return
+            this.$store.dispatch('post/fetchPosts', { collectionId: id })
         },
         dragged(event) {
             this.drag = false

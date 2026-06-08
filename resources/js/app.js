@@ -52,6 +52,10 @@ router.beforeEach((to, from, next) => {
             .then((share) => {
                 if (!share) {
                     next({ path: '/login' })
+                } else if (share.password_required) {
+                    // Allow route to render — Collection.vue will show password form
+                    store.dispatch('auth/setPermission', 0)
+                    next()
                 } else {
                     store.dispatch('auth/setPermission', share.permission)
                     next()

@@ -32,7 +32,26 @@ class AuthServiceProvider extends ServiceProvider
 
         $this->app['auth']->viaRequest('token', function ($request) {
             if ($request->bearerToken()) {
-                return PublicShare::where('token', $request->bearerToken())->where('is_active', true)->first();
+                $token = $request->bearerToken();
+
+                // Try to authenticate via the share token first
+                $share = PublicShare::where('token', $token)
+                    ->where('is_active', true)
+                    ->first();
+
+                if ($share) {
+                    return $share;
+                }
+
+                // Fall back to verified_token (password was already provided)
+                $share = PublicShare::where('verified_token', $token)
+                    ->where('is_active', true)
+                    ->first();
+
+                if ($share) {
+                    $share->password_verified = true;
+                    return $share;
+                }
             }
         });
     }

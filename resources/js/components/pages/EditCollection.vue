@@ -94,6 +94,27 @@
                     </div>
                 </div>
 
+                <div class="w-full mt-4">
+                    <label class="label">Access Password (optional)</label>
+                    <div class="flex items-center gap-2">
+                        <input
+                            v-model="password"
+                            type="password"
+                            class="input flex-1"
+                            :placeholder="hasPassword ? '(password is set — leave empty to keep it)' : 'No password'" />
+                        <button
+                            v-if="hasPassword"
+                            class="border-2 border-gray-400 rounded py-1 px-3 text-sm text-gray-400 hover:text-white hover:border-white"
+                            @click="password = ''; hasPassword = false; passwordCleared = true"
+                            type="button">
+                            Clear
+                        </button>
+                    </div>
+                    <p class="mt-2 text-sm text-gray-400">
+                        When set, visitors must enter this password to view the shared collection.
+                    </p>
+                </div>
+
                 <p class="mt-4">
                     Make this collection publicly available by visiting the specified URL.
                 </p>
@@ -130,6 +151,9 @@ export default {
         return {
             name: '',
             token: '',
+            password: '',
+            hasPassword: false,
+            passwordCleared: false,
             share: null,
             is_active: false,
             switch: this.is_active ? 'active' : 'inactive',
@@ -202,7 +226,7 @@ export default {
         },
         getShares() {
             axios
-                .get('/api/shares/', {
+                .get('/api/shares/public', {
                     params: {
                         collection_id: this.id,
                     },
@@ -215,6 +239,7 @@ export default {
                     this.share = share
                     this.token = share.token
                     this.is_active = share.is_active
+                    this.hasPassword = share.has_password || false
                 })
                 .catch((error) => {
                     console.log(error.response.data)
@@ -227,28 +252,34 @@ export default {
 
             if (this.is_active && this.token !== '') {
                 if (this.share) {
+                    const payload = {
+                        token: this.token,
+                        collection_id: this.id,
+                        is_active: this.is_active,
+                    }
+                    // Only send password if user typed a new one or explicitly cleared it
+                    if (this.password || this.passwordCleared) {
+                        payload.password = this.password
+                    }
                     axios
-                        .patch('/api/shares/' + this.share.id, {
-                            token: this.token,
-                            collection_id: this.id,
-                            is_active: this.is_active,
-                        })
+                        .patch('/api/shares/public/' + this.share.id, payload)
                         .catch((error) => {
                             console.log(error.response.data)
                         })
                 } else {
                     axios
-                        .post('/api/shares', {
+                        .post('/api/shares/public', {
                             token: this.token,
                             collection_id: this.id,
                             is_active: this.is_active,
+                            password: this.password,
                         })
                         .catch((error) => {
                             console.log(error.response.data)
                         })
                 }
             } else if (!this.is_active && this.share) {
-                axios.delete('/api/shares/' + this.share.id).catch((error) => {
+                axios.delete('/api/shares/public/' + this.share.id).catch((error) => {
                     console.log(error.response.data)
                 })
             }

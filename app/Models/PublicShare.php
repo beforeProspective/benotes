@@ -12,6 +12,12 @@ class PublicShare extends Authenticatable
     public $timestamps = false;
 
     /**
+     * Transient flag: set at runtime by the auth guard when
+     * the share is resolved via its verified_token column.
+     */
+    public $password_verified = false;
+
+    /**
      * The table associated with the model.
      *
      * @var string
@@ -28,7 +34,8 @@ class PublicShare extends Authenticatable
      * @var array
      */
     protected $fillable = [
-        'token', 'collection_id', 'is_active', 'created_by'
+        'token', 'collection_id', 'is_active', 'created_by',
+        'password', 'verified_token',
     ];
 
     /**
@@ -37,6 +44,33 @@ class PublicShare extends Authenticatable
      * @var array
      */
     protected $hidden = [
-        '',
+        'password', 'verified_token',
     ];
+
+    /**
+     * The accessors to append to the model's array form.
+     *
+     * @var array
+     */
+    protected $appends = [
+        'has_password', 'password_required',
+    ];
+
+    /**
+     * Whether a password has been set on this share.
+     */
+    public function getHasPasswordAttribute(): bool
+    {
+        return !empty($this->attributes['password'] ?? null);
+    }
+
+    /**
+     * Whether the current request still needs a password to proceed.
+     * True when a password is set AND the request was not authenticated
+     * via the verified_token (i.e. password_verified is false).
+     */
+    public function getPasswordRequiredAttribute(): bool
+    {
+        return $this->has_password && !$this->password_verified;
+    }
 }

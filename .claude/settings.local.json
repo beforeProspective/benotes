@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run:*)",
+      "Bash(npx mix:*)",
+      "Bash(php -l app/Models/PublicShare.php)",
+      "Bash(php -l app/Http/Controllers/PublicShareController.php)",
+      "Bash(php -l app/Providers/AuthServiceProvider.php)",
+      "Bash(php -l routes/api.php)",
+      "Bash(php -l database/migrations/2026_06_08_000000_add_password_to_shares_table.php)"
+    ]
+  }
+}

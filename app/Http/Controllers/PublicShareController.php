@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 use App\Models\PublicShare;
 use App\Models\Collection;
@@ -35,7 +37,8 @@ class PublicShareController extends Controller
         $this->validate($request, [
             'token' => 'required|string',
             'collection_id' => 'required|integer',
-            'is_active' => 'required|boolean'
+            'is_active' => 'required|boolean',
+            'password' => 'nullable|string',
         ]);
 
         $collection = Collection::findOrFail($request->collection_id);
@@ -51,6 +54,11 @@ class PublicShareController extends Controller
         $share->permission = 4;
         $share->created_by = Auth::user()->id;
         $share->is_active = $request->is_active;
+
+        if ($request->filled('password')) {
+            $share->password = Hash::make($request->password);
+        }
+
         $share->save();
 
         return response()->json(['data' => $share], 201);
@@ -61,7 +69,8 @@ class PublicShareController extends Controller
         $validatedData = $this->validate($request, [
             'token' => 'string|required',
             'collection_id' => 'integer|required',
-            'is_active' => 'boolean|required'
+            'is_active' => 'boolean|required',
+            'password' => 'nullable|string',
         ]);
 
         $share = PublicShare::find($id);
@@ -80,11 +89,24 @@ class PublicShareController extends Controller
 
         $this->authorize('share', $collection);
 
-        if (isset($request->is_active)) {
-            $validatedData['is_active'] = boolval($request->is_active);
+        $updateData = [
+            'token' => $validatedData['token'],
+            'collection_id' => $validatedData['collection_id'],
+            'is_active' => isset($request->is_active) ? boolval($request->is_active) : $share->is_active,
+        ];
+
+        // Handle password: hash if provided, clear if empty string
+        if ($request->has('password')) {
+            if ($request->filled('password')) {
+                $updateData['password'] = Hash::make($request->password);
+            } else {
+                $updateData['password'] = null;
+            }
+            // Invalidate any existing verified_token when password changes
+            $updateData['verified_token'] = null;
         }
 
-        $share->update($validatedData);
+        $share->update($updateData);
 
         return response()->json(['data' => $share], 200);
     }
@@ -104,6 +126,52 @@ class PublicShareController extends Controller
 
     public function me()
     {
-        return response()->json(['data' => Auth::guard('share')->user()]);
+        $share = Auth::guard('share')->user();
+
+        if ($share && $share->password_required) {
+            return response()->json([
+                'data' => [
+                    'id' => $share->id,
+                    'password_required' => true,
+                ],
+            ]);
+        }
+
+        return response()->json(['data' => $share]);
+    }
+
+    public function verify(Request $request)
+    {
+        $this->validate($request, [
+            'token' => 'required|string',
+            'password' => 'required|string',
+        ]);
+
+        $share = PublicShare::where('token', $request->token)
+            ->where('is_active', true)
+            ->first();
+
+        if (!$share) {
+            return response()->json('Share not found.', 404);
+        }
+
+        if (empty($share->password)) {
+            return response()->json('This share does not require a password.', 400);
+        }
+
+        if (!Hash::check($request->password, $share->password)) {
+            return response()->json('Invalid password.', 403);
+        }
+
+        // Generate a verified token and persist it
+        $verifiedToken = Str::random(64);
+        $share->verified_token = $verifiedToken;
+        $share->save();
+
+        return response()->json([
+            'data' => [
+                'verified_token' => $verifiedToken,
+            ],
+        ]);
     }
 }

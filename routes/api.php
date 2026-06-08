@@ -28,6 +28,8 @@ Route::post('auth/refresh', [AuthController::class, 'refresh']);
 Route::post('auth/forgot', [AuthController::class, 'sendReset']);
 Route::post('auth/reset', [AuthController::class, 'reset']);
 
+Route::post('shares/public/verify', [PublicShareController::class, 'verify']);
+
 Route::group([
     'middleware' => 'auth:api' //'auth:sanctum'
 ], function () {
