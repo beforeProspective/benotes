@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(php artisan:*)",
+      "Bash(ls E:/claudecoding/benotes/docker-compose* E:/claudecoding/benotes/Dockerfile*)",
+      "Bash(php -v)",
+      "Bash(composer install:*)"
+    ]
+  }
+}

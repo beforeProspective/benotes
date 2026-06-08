@@ -52,6 +52,8 @@ router.beforeEach((to, from, next) => {
             .then((share) => {
                 if (!share) {
                     next({ path: '/login' })
+                } else if (share.needs_password) {
+                    next({ path: '/s/auth', query: { token: to.query.token } })
                 } else {
                     store.dispatch('auth/setPermission', share.permission)
                     next()

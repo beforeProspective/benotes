@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Auth\Middleware\Authenticate as Middleware;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Symfony\Component\HttpFoundation\Response;
 
 class Authenticate extends Middleware
@@ -42,6 +43,20 @@ class Authenticate extends Middleware
 
         if (in_array('share', $guards)) {
             if (Auth::guard('share')->check()) {
+                $share = Auth::guard('share')->user();
+
+                // Password-protected shares: exempt me/verify routes, block others
+                $path = $request->path();
+                $isExempt = str_contains($path, 'shares/public/me')
+                    || str_contains($path, 'shares/public/verify');
+
+                if (!$isExempt && $share->password !== null) {
+                    $headerPassword = $request->header('X-Share-Password');
+                    if (!$headerPassword || !Hash::check($headerPassword, $share->password)) {
+                        return response()->json(['needs_password' => true], 403);
+                    }
+                }
+
                 config()->set('auth.defaults.guard', 'share');
                 return $next($request);
             }

@@ -77,6 +77,7 @@ Route::group([
     Route::get('posts/{id}', [PostController::class, 'show']);
 
     Route::get('shares/public/me', [PublicShareController::class, 'me']);
+    Route::post('shares/public/verify', [PublicShareController::class, 'verify']);
 });
 
 

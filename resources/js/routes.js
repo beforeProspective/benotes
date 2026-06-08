@@ -16,6 +16,8 @@ import ImExport from './components/pages/ImExport'
 import ImportBookmarks from './components/pages/ImportBookmarks'
 import ExportBookmarks from './components/pages/ExportBookmarks'
 
+import ShareAuth from './components/pages/ShareAuth'
+
 import store from './store'
 
 export default [
@@ -230,6 +232,11 @@ export default [
         path: '/login',
         name: 'Login',
         component: Login,
+    },
+    {
+        path: '/s/auth',
+        name: 'ShareAuth',
+        component: ShareAuth,
     },
     {
         path: '/forgot',

@@ -97,6 +97,26 @@
                 <p class="mt-4">
                     Make this collection publicly available by visiting the specified URL.
                 </p>
+
+                <div class="mt-6" v-if="is_active">
+                    <label class="label">Access Password</label>
+                    <div class="flex items-center mt-2">
+                        <input
+                            v-model="password"
+                            type="password"
+                            class="input flex-1 mr-2"
+                            :placeholder="hasPassword ? 'Leave empty to keep current password' : 'Optional: set an access password'" />
+                        <button
+                            v-if="hasPassword"
+                            class="border-2 border-red-400 text-red-500 rounded px-3 py-1 text-sm font-medium"
+                            @click="clearPassword">
+                            Clear
+                        </button>
+                    </div>
+                    <p v-if="hasPassword" class="text-sm text-orange-500 mt-1">
+                        This share is password-protected.
+                    </p>
+                </div>
             </div>
 
             <div v-if="!isNew" class="mb-14 py-6 px-6 bg-red-400 rounded">
@@ -132,6 +152,9 @@ export default {
             token: '',
             share: null,
             is_active: false,
+            password: '',
+            hasPassword: false,
+            passwordCleared: false,
             switch: this.is_active ? 'active' : 'inactive',
             headline: this.isNew ? 'Create Collection' : 'Collection Settings',
             description: this.isNew
@@ -202,7 +225,7 @@ export default {
         },
         getShares() {
             axios
-                .get('/api/shares/', {
+                .get('/api/shares/public', {
                     params: {
                         collection_id: this.id,
                     },
@@ -215,6 +238,7 @@ export default {
                     this.share = share
                     this.token = share.token
                     this.is_active = share.is_active
+                    this.hasPassword = share.has_password || false
                 })
                 .catch((error) => {
                     console.log(error.response.data)
@@ -226,32 +250,55 @@ export default {
             }
 
             if (this.is_active && this.token !== '') {
+                const data = {
+                    token: this.token,
+                    collection_id: this.id,
+                    is_active: this.is_active,
+                }
+
+                if (this.password) {
+                    data.password = this.password
+                } else if (this.passwordCleared) {
+                    data.password = ''
+                }
+
                 if (this.share) {
                     axios
-                        .patch('/api/shares/' + this.share.id, {
-                            token: this.token,
-                            collection_id: this.id,
-                            is_active: this.is_active,
+                        .patch('/api/shares/public/' + this.share.id, data)
+                        .then(() => {
+                            this.hasPassword = this.password
+                                ? true
+                                : this.passwordCleared
+                                  ? false
+                                  : this.hasPassword
+                            this.password = ''
+                            this.passwordCleared = false
                         })
                         .catch((error) => {
                             console.log(error.response.data)
                         })
                 } else {
                     axios
-                        .post('/api/shares', {
-                            token: this.token,
-                            collection_id: this.id,
-                            is_active: this.is_active,
+                        .post('/api/shares/public', data)
+                        .then(() => {
+                            this.hasPassword = !!this.password
+                            this.password = ''
+                            this.passwordCleared = false
                         })
                         .catch((error) => {
                             console.log(error.response.data)
                         })
                 }
             } else if (!this.is_active && this.share) {
-                axios.delete('/api/shares/' + this.share.id).catch((error) => {
+                axios.delete('/api/shares/public/' + this.share.id).catch((error) => {
                     console.log(error.response.data)
                 })
             }
+        },
+        clearPassword() {
+            this.password = ''
+            this.passwordCleared = true
+            this.hasPassword = false
         },
         openPicker() {
             this.showPicker = true

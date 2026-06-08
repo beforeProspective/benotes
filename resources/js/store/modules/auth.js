@@ -76,7 +76,7 @@ export default {
         },
         getStaticAuth(context, token) {
             return new Promise((resolve, reject) => {
-                if (context.state.staticAuth) {
+                if (context.state.staticAuth && !context.state.staticAuth.needs_password) {
                     resolve(context.state.staticAuth)
                 }
                 if (!token) {
@@ -88,6 +88,22 @@ export default {
                     .then((response) => {
                         const share = response.data.data
                         context.commit('setStaticAuth', share)
+                        resolve(share)
+                    })
+                    .catch((error) => {
+                        reject(error)
+                    })
+            })
+        },
+        verifySharePassword(context, { token, password }) {
+            return new Promise((resolve, reject) => {
+                axios.defaults.headers.common = { Authorization: `Bearer ${token}` }
+                axios
+                    .post('/api/shares/public/verify', { password })
+                    .then((response) => {
+                        const share = response.data.data
+                        context.commit('setStaticAuth', share)
+                        axios.defaults.headers.common['X-Share-Password'] = password
                         resolve(share)
                     })
                     .catch((error) => {

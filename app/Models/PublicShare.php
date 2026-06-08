@@ -28,7 +28,7 @@ class PublicShare extends Authenticatable
      * @var array
      */
     protected $fillable = [
-        'token', 'collection_id', 'is_active', 'created_by'
+        'token', 'collection_id', 'is_active', 'created_by', 'password'
     ];
 
     /**
@@ -37,6 +37,12 @@ class PublicShare extends Authenticatable
      * @var array
      */
     protected $hidden = [
-        '',
+        'password',
     ];
-}
+
+    protected $appends = ['has_password'];
+
+    public function getHasPasswordAttribute()
+    {
+        return $this->password !== null;
+    }

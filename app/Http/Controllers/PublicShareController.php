@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 
 use App\Models\PublicShare;
 use App\Models\Collection;
@@ -35,7 +36,8 @@ class PublicShareController extends Controller
         $this->validate($request, [
             'token' => 'required|string',
             'collection_id' => 'required|integer',
-            'is_active' => 'required|boolean'
+            'is_active' => 'required|boolean',
+            'password' => 'nullable|string'
         ]);
 
         $collection = Collection::findOrFail($request->collection_id);
@@ -51,6 +53,11 @@ class PublicShareController extends Controller
         $share->permission = 4;
         $share->created_by = Auth::user()->id;
         $share->is_active = $request->is_active;
+
+        if ($request->filled('password')) {
+            $share->password = Hash::make($request->password);
+        }
+
         $share->save();
 
         return response()->json(['data' => $share], 201);
@@ -61,7 +68,8 @@ class PublicShareController extends Controller
         $validatedData = $this->validate($request, [
             'token' => 'string|required',
             'collection_id' => 'integer|required',
-            'is_active' => 'boolean|required'
+            'is_active' => 'boolean|required',
+            'password' => 'nullable|string'
         ]);
 
         $share = PublicShare::find($id);
@@ -84,6 +92,12 @@ class PublicShareController extends Controller
             $validatedData['is_active'] = boolval($request->is_active);
         }
 
+        if ($request->has('password')) {
+            $validatedData['password'] = $request->filled('password')
+                ? Hash::make($request->password)
+                : null;
+        }
+
         $share->update($validatedData);
 
         return response()->json(['data' => $share], 200);
@@ -104,6 +118,40 @@ class PublicShareController extends Controller
 
     public function me()
     {
-        return response()->json(['data' => Auth::guard('share')->user()]);
+        $share = Auth::guard('share')->user();
+
+        if ($share && $share->password !== null) {
+            return response()->json(['data' => [
+                'needs_password' => true,
+                'token' => $share->token,
+            ]]);
+        }
+
+        return response()->json(['data' => $share]);
+    }
+
+    public function verify(Request $request)
+    {
+        $this->validate($request, [
+            'password' => 'required|string'
+        ]);
+
+        $share = Auth::guard('share')->user();
+
+        if (!$share) {
+            return response()->json(['error' => 'Unauthorized'], 401);
+        }
+
+        if ($share->password === null) {
+            return response()->json(['data' => $share]);
+        }
+
+        if (!Hash::check($request->password, $share->password)) {
+            return response()->json(['error' => 'Invalid password'], 401);
+        }
+
+        return response()->json([
+            'data' => $share->makeHidden('password')
+        ]);
     }
 }
